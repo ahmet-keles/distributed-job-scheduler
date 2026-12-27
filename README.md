@@ -81,7 +81,9 @@ instance's reaper can recover any other instance's abandoned jobs.
 2. **Execute** — the job's handler (resolved by `type`) runs on a dedicated
    thread pool, strictly outside any transaction, so slow work never pins
    locks or connections. The poller claims only as many jobs as it has free
-   handler threads.
+   handler threads. The poll interval is the idle cadence: after a poll that
+   fills its claim target the worker claims again as soon as a handler slot
+   is free, and falls back to the timer once a poll comes back short.
 3. **Complete** — a second short transaction re-locks the row and records
    `SUCCEEDED`, or `FAILED` with the retry policy applied: back to `PENDING`
    at `now + initial·multiplier^(n−1)` (capped) while attempts remain,
@@ -330,6 +332,23 @@ interval, 20 virtual users, 500 no-op jobs):
 | Completed-job throughput | p95 claim latency | Outcome |
 |---:|---:|---|
 | 15.79 jobs/s | 28.76 s | 500 succeeded; 0 failed |
+
+Recorded local results (2026-12-07; Apple M2, 8 cores, 16 GB; Docker Desktop
+allocated 8 CPUs and 7.65 GiB memory; same settings as above: 4 worker
+processes, 4 handler threads each, 1-second idle poll interval, batch size
+5, 20 virtual users, 500 no-op jobs; fresh stack per run; Chrome and Spotify
+were running on the host):
+
+| Run | Code | Completed-job throughput | p95 claim latency | Outcome |
+|---|---|---:|---:|---|
+| Baseline re-run | timer-only polling (`main`) | 15.68 jobs/s | 28.69 s | 500 succeeded; 0 failed |
+| After, run 1 | backlog polling | 188.33 jobs/s | 577 ms | 500 succeeded; 0 failed |
+| After, run 2 | backlog polling | 180.79 jobs/s | 982 ms | 500 succeeded; 0 failed |
+
+The "after" rows are no longer a worker ceiling. Each k6 run finished in
+about 2.7 s, of which roughly 2 s is the script submitting its 500 jobs one
+at a time, so the workers now keep pace with submission and the reported
+rate is bounded by the benchmark itself.
 
 This is a local baseline for the no-op handler under a queued burst, not a
 production capacity guarantee. Results depend on the host, Docker allocation,
