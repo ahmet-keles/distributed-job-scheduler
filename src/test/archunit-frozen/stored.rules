@@ -1,0 +1,3 @@
+#
+#Thu Dec 24 06:20:46 CST 2026
+no\ classes\ should\ call\ method\ Instant.now(),\ because\ each\ server's\ clock\ can\ differ,\ which\ breaks\ leases.\ Use\ database\ time\ for\ leases,\ or\ inject\ java.time.Clock=ab2d972f-8c20-4c90-ac9b-ba6dde7a6652
