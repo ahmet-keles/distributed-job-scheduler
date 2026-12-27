@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.Semaphore;
@@ -28,6 +29,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * configured batch. Execution happens on a dedicated pool, outside any transaction;
  * completion and failure are recorded by {@link JobClaimService} in their own
  * short transactions.
+ *
+ * <p>The poll interval is the <em>idle</em> cadence only. A poll that fills
+ * its whole claim target means the queue was at least that deep, so more
+ * work is likely pending: the worker then polls again as soon as a handler
+ * slot is free — immediately if slots remain, otherwise the moment a handler
+ * finishes — instead of sleeping out the interval. A poll that comes back
+ * short has seen the queue empty and hands control back to the timer, so an
+ * idle worker still issues one claim query per interval.
  *
  * <p>The heartbeat runs on the scheduler thread pool independently of the
  * handlers, so a slow handler cannot starve the lease renewal that keeps its
@@ -52,6 +61,17 @@ public class JobWorker {
     private final Semaphore freeSlots;
     private final ScheduledExecutorService timeoutScheduler;
 
+    /** Runs the follow-up polls requested by handlers that free a slot. */
+    private final ExecutorService followUpPoller;
+
+    /** True while the last poll filled its claim target (queue not seen empty). */
+    private volatile boolean backlogLikely;
+
+    /** Collapses concurrent follow-up requests into one queued poll. */
+    private final AtomicBoolean followUpQueued = new AtomicBoolean();
+
+    private volatile boolean stopping;
+
     public JobWorker(
             JobClaimService claimService,
             JobHandlerRegistry handlerRegistry,
@@ -71,6 +91,11 @@ public class JobWorker {
         this.executionPool =
                 Executors.newFixedThreadPool(properties.getConcurrency());
         this.freeSlots = new Semaphore(properties.getConcurrency());
+        this.followUpPoller = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "job-follow-up-poller");
+            thread.setDaemon(true);
+            return thread;
+        });
 
         log.info(
                 "Worker {} started: handlers {}, concurrency {}",
@@ -80,12 +105,40 @@ public class JobWorker {
         );
     }
 
+    /**
+     * Idle-cadence trigger. Also the safety net for a busy worker: whatever
+     * happens to a follow-up poll, the queue is looked at again within one
+     * interval.
+     */
     @Scheduled(fixedDelayString = "${app.worker.poll-interval-ms:1000}")
-    public void poll() {
+    public void scheduledPoll() {
+        pollWhileBacklogged();
+    }
+
+    /**
+     * Polls until a poll comes back short (queue seen empty), every handler
+     * slot is taken, or a claim fails. Each round is still one batch-bounded
+     * claim transaction.
+     */
+    private synchronized void pollWhileBacklogged() {
+        while (!stopping && poll() && freeSlots.availablePermits() > 0) {
+            // Full batch claimed and handler slots left: claim again now.
+        }
+    }
+
+    /**
+     * One claim round.
+     *
+     * @return whether the round claimed its whole target, i.e. more due work
+     *         is likely still pending
+     */
+    public synchronized boolean poll() {
         int slots = freeSlots.drainPermits();
 
         if (slots == 0) {
-            return;
+            // Nothing learned about the queue; keep the previous verdict so
+            // the next freed slot still triggers a follow-up poll.
+            return false;
         }
 
         // One poll claims at most batch-size jobs, and never more than it
@@ -97,16 +150,45 @@ public class JobWorker {
         try {
             claimed = claimService.claimDueJobs(identity.id(), claimTarget);
         } catch (RuntimeException exception) {
+            // Back to the idle cadence: a failing database must not be
+            // hammered by immediate follow-up polls.
+            backlogLikely = false;
             freeSlots.release(slots);
             log.error("Claim poll failed; will retry next interval", exception);
-            return;
+            return false;
         }
+
+        backlogLikely = claimed.size() == claimTarget;
 
         // Unused slots go straight back; used ones return when execution ends.
         freeSlots.release(slots - claimed.size());
 
         for (ClaimedJob claim : claimed) {
             executionPool.submit(() -> execute(claim));
+        }
+
+        return backlogLikely;
+    }
+
+    /**
+     * Returns a handler slot and, while the queue is believed non-empty,
+     * requests a follow-up poll so the freed slot is refilled without waiting
+     * for the timer. The slot is released first, so the follow-up poll always
+     * sees it.
+     */
+    private void releaseSlot() {
+        freeSlots.release();
+
+        if (backlogLikely && !stopping
+                && followUpQueued.compareAndSet(false, true)) {
+            try {
+                followUpPoller.execute(() -> {
+                    followUpQueued.set(false);
+                    pollWhileBacklogged();
+                });
+            } catch (RejectedExecutionException shuttingDown) {
+                followUpQueued.set(false);
+            }
         }
     }
 
@@ -125,7 +207,7 @@ public class JobWorker {
         if (handler.isEmpty()) {
             recordFailure(claim, "no handler registered for job type '"
                     + claim.type() + "'");
-            freeSlots.release();
+            releaseSlot();
             return;
         }
 
@@ -188,7 +270,7 @@ public class JobWorker {
             // An interrupt used to stop a cancelled or timed-out handler must
             // not leak into the next task that reuses this pool thread.
             Thread.interrupted();
-            freeSlots.release();
+            releaseSlot();
         }
     }
 
@@ -232,6 +314,8 @@ public class JobWorker {
 
     @PreDestroy
     void shutdown() {
+        stopping = true;
+        followUpPoller.shutdown();
         timeoutScheduler.shutdownNow();
         executionPool.shutdown();
 
