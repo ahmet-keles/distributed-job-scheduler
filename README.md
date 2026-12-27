@@ -277,7 +277,7 @@ in `application.properties`; every bound is validated at startup, and
 ## Tests
 
 ```bash
-./mvnw test        # 75 tests; Docker must be running
+./mvnw test        # Docker must be running
 ```
 
 - **Unit**: state-machine transitions, ownership guards, retry backoff
@@ -292,8 +292,8 @@ in `application.properties`; every bound is validated at startup, and
 - **End-to-end**: the scheduled loop enabled for real — submit through the
   service, watch the poller claim, execute, retry, and complete.
 
-CI (`.github/workflows/ci.yml`) runs the same suite on every push and pull
-request to `main`, with a fail-fast Docker preflight and retried image
+CI (`.github/workflows/ci.yml`) runs `scripts/check.sh` on every push and
+pull request to `main`, with a fail-fast Docker preflight and retried image
 pre-pulls.
 
 ## Load test
@@ -372,6 +372,6 @@ Delivered so far: the durable core (milestone 1), then priority and
 recurring cron schedules (milestone 2). The repository includes a single-EC2
 AWS Terraform deployment template in [`deploy/aws`](deploy/aws/README.md).
 It is a small demo setup without high availability, automated database
-backups, or API authentication, and has not been applied to an AWS account.
+backups, or API authentication.
 Deliberately still out: job dependency graphs, a queue/broker (RabbitMQ),
 distributed caching (Redis), dashboards, and richer observability.
