@@ -36,7 +36,8 @@ class JobWorkerBatchSizeIntegrationTest extends PostgreSQLIntegrationTest {
         Set<UUID> seeded = new HashSet<>();
         for (int i = 0; i < 7; i++) {
             seeded.add(jobService.createJob(
-                    "sleep", "{\"millis\": 1000}", null, null, 1).getId());
+                    "sleep", "{\"millis\": 1000}", null,
+                    alreadyDue(), 1).getId());
         }
 
         WorkerProperties properties = new WorkerProperties();

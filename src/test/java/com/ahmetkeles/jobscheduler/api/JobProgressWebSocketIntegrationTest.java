@@ -41,7 +41,7 @@ class JobProgressWebSocketIntegrationTest extends PostgreSQLIntegrationTest {
 
     @Test
     void subscriberReceivesInitialAndPersistedStateChanges() throws Exception {
-        Job job = jobService.createJob("noop", "{}", null, null, 1);
+        Job job = jobService.createJob("noop", "{}", null, alreadyDue(), 1);
         WebSocketSession session = sessionFor(job.getId());
 
         progressHandler.afterConnectionEstablished(session);

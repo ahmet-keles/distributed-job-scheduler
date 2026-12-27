@@ -5,6 +5,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 
+import java.time.Instant;
+
 /**
  * Base for integration tests: real PostgreSQL via Testcontainers, no
  * background worker — the poller, heartbeat, and reaper are disabled so each
@@ -28,5 +30,14 @@ public abstract class PostgreSQLIntegrationTest {
         registry.add("spring.datasource.password", postgres::getPassword);
 
         registry.add("app.worker.enabled", () -> "false");
+    }
+
+    /**
+     * A schedule time for jobs a test claims at once. Jobs are created on
+     * this machine's clock but become due on PostgreSQL's, and Docker's clock
+     * can lag by a second or more, so "now" may not be due yet.
+     */
+    protected static Instant alreadyDue() {
+        return Instant.now().minusSeconds(60);
     }
 }
