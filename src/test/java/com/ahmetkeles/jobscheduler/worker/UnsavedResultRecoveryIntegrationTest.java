@@ -16,6 +16,7 @@ import org.springframework.test.context.TestPropertySource;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -73,9 +74,16 @@ class UnsavedResultRecoveryIntegrationTest extends PostgreSQLIntegrationTest {
                 new WorkerIdentity("unsaved-result-test"), properties);
     }
 
+    /** Recovered jobs wait at top priority; finish them for other classes. */
     @AfterEach
-    void stopWorker() {
+    void stopWorkerAndFinishRecoveredJobs() {
         worker.shutdown();
+        List<ClaimedJob> waiting;
+        do {
+            waiting = claimService.claimDueJobs("cleanup", 100);
+            waiting.forEach(claim ->
+                    claimService.recordSuccess("cleanup", claim));
+        } while (!waiting.isEmpty());
     }
 
     @Test
