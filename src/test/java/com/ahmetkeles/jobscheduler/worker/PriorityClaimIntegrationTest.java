@@ -36,7 +36,7 @@ class PriorityClaimIntegrationTest extends PostgreSQLIntegrationTest {
 
     private UUID newDueJob(int priority) {
         return jobService
-                .createJob("noop", "{}", null, null, 1, priority)
+                .createJob("noop", "{}", null, alreadyDue(), 1, priority)
                 .getId();
     }
 

@@ -151,7 +151,7 @@ class JobApiIntegrationTest extends PostgreSQLIntegrationTest {
 
     @Test
     void returnsAJobWithItsAttemptHistory() throws Exception {
-        Job job = jobService.createJob("noop", "{}", null, null, 2);
+        Job job = jobService.createJob("noop", "{}", null, alreadyDue(), 2);
 
         List<ClaimedJob> claims = claimService.claimDueJobs("api-test-worker", 10);
         ClaimedJob mine = claims.stream()
@@ -173,7 +173,7 @@ class JobApiIntegrationTest extends PostgreSQLIntegrationTest {
 
     @Test
     void deadLetterJobCanBeListedAndRedrivenWithFreshAttempts() throws Exception {
-        Job job = jobService.createJob("noop", "{}", null, null, 1);
+        Job job = jobService.createJob("noop", "{}", null, alreadyDue(), 1);
         ClaimedJob first = claimService.claimDueJobs("api-test-worker", 10).stream()
                 .filter(claim -> claim.jobId().equals(job.getId()))
                 .findFirst().orElseThrow();
@@ -190,9 +190,7 @@ class JobApiIntegrationTest extends PostgreSQLIntegrationTest {
                 .andExpect(jsonPath("$.attempts").value(1))
                 .andExpect(jsonPath("$.deadLetteredAt").value(nullValue()));
 
-        ClaimedJob second = claimService.claimDueJobs("api-test-worker", 10).stream()
-                .filter(claim -> claim.jobId().equals(job.getId()))
-                .findFirst().orElseThrow();
+        ClaimedJob second = claimOnceDue(job.getId());
         assertEquals(2, second.attemptNumber());
         claimService.recordFailure("api-test-worker", second, "redrive failure");
 
@@ -214,7 +212,7 @@ class JobApiIntegrationTest extends PostgreSQLIntegrationTest {
 
     @Test
     void runningCancellationIsPersistedAndRecordedOnTheAttempt() throws Exception {
-        Job job = jobService.createJob("noop", "{}", null, null, 3);
+        Job job = jobService.createJob("noop", "{}", null, alreadyDue(), 3);
         ClaimedJob claim = claimService.claimDueJobs("api-test-worker", 10).stream()
                 .filter(candidate -> candidate.jobId().equals(job.getId()))
                 .findFirst().orElseThrow();
@@ -268,7 +266,7 @@ class JobApiIntegrationTest extends PostgreSQLIntegrationTest {
 
     @Test
     void aRunningJobReceivesACancellationRequest() throws Exception {
-        Job job = jobService.createJob("noop", "{}", null, null, null);
+        Job job = jobService.createJob("noop", "{}", null, alreadyDue(), null);
 
         ClaimedJob claim = claimService.claimDueJobs("api-test-worker", 50).stream()
                 .filter(candidate -> candidate.jobId().equals(job.getId()))
@@ -305,5 +303,19 @@ class JobApiIntegrationTest extends PostgreSQLIntegrationTest {
 
         mockMvc.perform(get("/api/jobs").param("status", "NOPE"))
                 .andExpect(status().isBadRequest());
+    }
+
+    /** Redrive sets "now" on this machine's clock, which may run ahead. */
+    private ClaimedJob claimOnceDue(UUID jobId) throws InterruptedException {
+        for (int attempt = 0; attempt < 100; attempt++) {
+            var claim = claimService.claimDueJobs("api-test-worker", 10).stream()
+                    .filter(candidate -> candidate.jobId().equals(jobId))
+                    .findFirst();
+            if (claim.isPresent()) {
+                return claim.get();
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("job " + jobId + " never became due");
     }
 }

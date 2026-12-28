@@ -1,15 +1,17 @@
 ------------------------------ MODULE JobLease ------------------------------
-(* One job, several servers. Each server claims, heartbeats and reaps using  *)
-(* its own clock, as JobClaimService does with Instant.now().                *)
+(* One job, several servers whose own clocks may disagree. Claim, heartbeat  *)
+(* and reap all read the database clock, as JobClaimService does. Setting    *)
+(* UseDatabaseClock to FALSE gives the old design, where each server used    *)
+(* its own clock.                                                            *)
 EXTENDS Naturals
 
-CONSTANTS Servers, LeaseLength, MaxTime, MaxAttempts, Skews
+CONSTANTS Servers, LeaseLength, MaxTime, MaxAttempts, Skews, UseDatabaseClock
 
 VARIABLES
-  time,          \* real time
+  time,          \* real time, also what the database clock shows
   skew,          \* how far ahead each server's clock runs
   status, owner, attempt,
-  lease,         \* deadline stored in the row, from the owner's clock
+  lease,         \* deadline stored in the row
   realDeadline,  \* the same deadline in real time
   running,       \* running[s]: attempt number server s is executing, 0 if none
   commits,       \* how many completions were accepted
@@ -18,7 +20,7 @@ VARIABLES
 vars == <<time, skew, status, owner, attempt, lease, realDeadline, running,
           commits, tookLiveLease>>
 
-Clock(s) == time + skew[s]
+Clock(s) == IF UseDatabaseClock THEN time ELSE time + skew[s]
 None == "none"
 
 Init ==

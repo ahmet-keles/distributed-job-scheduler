@@ -34,6 +34,9 @@ import java.util.UUID;
  * verdict is discarded"; note that the handler itself may still have executed
  * (possibly concurrently with the replacement attempt), which is why
  * execution is at-least-once and handlers must be idempotent.
+ *
+ * <p>Every time decision here (which jobs are due, lease deadlines, lease
+ * expiry, retry times) uses the database clock, never this server's own.
  */
 @Service
 public class JobClaimService {
@@ -66,7 +69,7 @@ public class JobClaimService {
      */
     @Transactional
     public List<ClaimedJob> claimDueJobs(String workerId, int batchSize) {
-        Instant now = Instant.now();
+        Instant now = jobRepository.databaseTime();
         Instant leaseDeadline = now.plus(properties.getLeaseDuration());
 
         List<Job> locked = jobRepository.lockClaimableJobs(now, batchSize);
@@ -132,7 +135,7 @@ public class JobClaimService {
             return;
         }
 
-        Instant nextRunAt = Instant.now()
+        Instant nextRunAt = jobRepository.databaseTime()
                 .plus(retryPolicy.backoffAfter(claim.attemptNumber()));
 
         if (!job.fail(workerId, claim.attemptNumber(), error, nextRunAt)) {
@@ -174,7 +177,7 @@ public class JobClaimService {
      */
     @Transactional
     public int requeueExpiredLeases() {
-        Instant now = Instant.now();
+        Instant now = jobRepository.databaseTime();
 
         List<Job> expired = jobRepository.lockExpiredLeases(
                 now, properties.getReaperBatchSize());
@@ -219,7 +222,7 @@ public class JobClaimService {
      */
     @Transactional
     public int heartbeat(String workerId) {
-        Instant now = Instant.now();
+        Instant now = jobRepository.databaseTime();
 
         return jobRepository.extendLeases(
                 workerId,

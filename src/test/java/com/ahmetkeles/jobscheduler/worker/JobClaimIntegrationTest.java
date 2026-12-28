@@ -45,7 +45,7 @@ class JobClaimIntegrationTest extends PostgreSQLIntegrationTest {
 
     private UUID newDueJob(int maxAttempts) {
         return jobService
-                .createJob("noop", "{}", null, null, maxAttempts)
+                .createJob("noop", "{}", null, alreadyDue(), maxAttempts)
                 .getId();
     }
 
@@ -96,7 +96,7 @@ class JobClaimIntegrationTest extends PostgreSQLIntegrationTest {
     @Test
     void cancelledJobsAreNeverClaimed() {
         UUID cancelled = jobService
-                .createJob("noop", "{}", null, null, null)
+                .createJob("noop", "{}", null, alreadyDue(), null)
                 .getId();
         jobService.cancelJob(cancelled);
 

@@ -81,7 +81,7 @@ class ExpiredLeaseReaperIntegrationTest extends PostgreSQLIntegrationTest {
     @Test
     void expiredLeaseIsReclaimedAndTheAttemptAbandoned() throws Exception {
         UUID jobId = jobService
-                .createJob("noop", "{}", null, null, 3).getId();
+                .createJob("noop", "{}", null, alreadyDue(), 3).getId();
 
         claimWithExpiredLease("crashed-worker", jobId);
 
@@ -103,7 +103,7 @@ class ExpiredLeaseReaperIntegrationTest extends PostgreSQLIntegrationTest {
     @Test
     void expiredLeaseOnTheLastAttemptFailsTheJob() throws Exception {
         UUID jobId = jobService
-                .createJob("noop", "{}", null, null, 1).getId();
+                .createJob("noop", "{}", null, alreadyDue(), 1).getId();
 
         claimWithExpiredLease("crashed-worker", jobId);
 
@@ -120,7 +120,7 @@ class ExpiredLeaseReaperIntegrationTest extends PostgreSQLIntegrationTest {
     @Test
     void expiredLeaseWithCancellationRequestClosesAsCancelled() throws Exception {
         UUID jobId = jobService
-                .createJob("noop", "{}", null, null, 3).getId();
+                .createJob("noop", "{}", null, alreadyDue(), 3).getId();
         claimWithExpiredLease("cancelled-worker", jobId);
         jobService.cancelJob(jobId);
 
@@ -136,7 +136,7 @@ class ExpiredLeaseReaperIntegrationTest extends PostgreSQLIntegrationTest {
     @Test
     void lateCompletionAfterReclaimIsDiscarded() throws Exception {
         UUID jobId = jobService
-                .createJob("noop", "{}", null, null, 3).getId();
+                .createJob("noop", "{}", null, alreadyDue(), 3).getId();
 
         JobClaimService crashed = crashingClaimService();
         ClaimedJob claim = claimWithExpiredLease("zombie-worker", jobId);
@@ -183,7 +183,7 @@ class ExpiredLeaseReaperIntegrationTest extends PostgreSQLIntegrationTest {
     void aStaleAttemptsVerdictCannotCompleteTheCurrentAttempt()
             throws Exception {
         UUID jobId = jobService
-                .createJob("noop", "{}", null, null, 3).getId();
+                .createJob("noop", "{}", null, alreadyDue(), 3).getId();
 
         // Attempt 1: claimed by worker-a with an instantly-expired lease,
         // then reaped back to PENDING with the attempt written off.
@@ -240,7 +240,7 @@ class ExpiredLeaseReaperIntegrationTest extends PostgreSQLIntegrationTest {
     @Test
     void aLateHeartbeatCannotResurrectAnExpiredLease() throws Exception {
         UUID jobId = jobService
-                .createJob("noop", "{}", null, null, 3).getId();
+                .createJob("noop", "{}", null, alreadyDue(), 3).getId();
 
         claimWithExpiredLease("late-heartbeater", jobId);
 
@@ -260,7 +260,7 @@ class ExpiredLeaseReaperIntegrationTest extends PostgreSQLIntegrationTest {
     @Test
     void heartbeatExtendsOnlyTheOwnersLiveLeases() {
         UUID jobId = jobService
-                .createJob("noop", "{}", null, null, 3).getId();
+                .createJob("noop", "{}", null, alreadyDue(), 3).getId();
 
         java.util.List<ClaimedJob> claims =
                 claimService.claimDueJobs("live-worker", 100);

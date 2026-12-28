@@ -130,7 +130,8 @@ class JobWorkerBacklogPollingIntegrationTest extends PostgreSQLIntegrationTest {
     private List<UUID> seed(int count, String type, String payload) {
         List<UUID> ids = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            ids.add(jobService.createJob(type, payload, null, null, 1).getId());
+            ids.add(jobService.createJob(
+                    type, payload, null, alreadyDue(), 1).getId());
         }
         return ids;
     }

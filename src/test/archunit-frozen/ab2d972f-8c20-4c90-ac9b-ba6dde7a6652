@@ -18,7 +18,3 @@ Method <com.ahmetkeles.jobscheduler.service.JobService.redriveJob(java.util.UUID
 Method <com.ahmetkeles.jobscheduler.service.ScheduleService.createSchedule(java.lang.String, java.lang.String, java.lang.String, java.lang.String, java.lang.Integer, java.lang.Integer)> calls method <java.time.Instant.now()> in (ScheduleService.java:62)
 Method <com.ahmetkeles.jobscheduler.service.ScheduleService.dispatchDueSchedules(int)> calls method <java.time.Instant.now()> in (ScheduleService.java:117)
 Method <com.ahmetkeles.jobscheduler.service.ScheduleService.resumeSchedule(java.util.UUID)> calls method <java.time.Instant.now()> in (ScheduleService.java:101)
-Method <com.ahmetkeles.jobscheduler.worker.JobClaimService.claimDueJobs(java.lang.String, int)> calls method <java.time.Instant.now()> in (JobClaimService.java:69)
-Method <com.ahmetkeles.jobscheduler.worker.JobClaimService.heartbeat(java.lang.String)> calls method <java.time.Instant.now()> in (JobClaimService.java:222)
-Method <com.ahmetkeles.jobscheduler.worker.JobClaimService.recordFailure(java.lang.String, com.ahmetkeles.jobscheduler.worker.ClaimedJob, java.lang.String)> calls method <java.time.Instant.now()> in (JobClaimService.java:135)
-Method <com.ahmetkeles.jobscheduler.worker.JobClaimService.requeueExpiredLeases()> calls method <java.time.Instant.now()> in (JobClaimService.java:177)

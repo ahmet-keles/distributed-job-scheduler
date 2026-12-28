@@ -20,6 +20,16 @@ import java.util.UUID;
 public interface JobRepository extends JpaRepository<Job, UUID> {
 
     /**
+     * PostgreSQL's {@code now()}: the one clock every server shares. Leases
+     * are set, renewed and checked against it, so a server whose own clock is
+     * wrong cannot misjudge another server's lease. The value is fixed for
+     * the whole transaction, which is why one must be open.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Query(value = "SELECT now()", nativeQuery = true)
+    Instant databaseTime();
+
+    /**
      * Locks the row for a state transition (cancel). Serializes against the
      * worker's claim: a job a claimer currently holds locked blocks here until
      * the claim commits, after which the new status decides the outcome; a
