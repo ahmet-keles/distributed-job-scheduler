@@ -67,7 +67,7 @@ class LeaseClockSkewIntegrationTest extends PostgreSQLIntegrationTest {
     private List<ClaimedJob> claimAndHeartbeat() {
         List<ClaimedJob> claims =
                 claimService.claimDueJobs(HEALTHY_WORKER, 100);
-        assertTrue(claimService.heartbeat(HEALTHY_WORKER) >= 1,
+        assertTrue(claimService.heartbeat(HEALTHY_WORKER, claims) >= 1,
                 "the worker is healthy: it has just renewed its lease");
         return claims;
     }

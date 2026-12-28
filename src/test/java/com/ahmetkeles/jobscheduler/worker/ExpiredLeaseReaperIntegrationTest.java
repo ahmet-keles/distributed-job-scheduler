@@ -242,9 +242,10 @@ class ExpiredLeaseReaperIntegrationTest extends PostgreSQLIntegrationTest {
         UUID jobId = jobService
                 .createJob("noop", "{}", null, alreadyDue(), 3).getId();
 
-        claimWithExpiredLease("late-heartbeater", jobId);
+        ClaimedJob claim = claimWithExpiredLease("late-heartbeater", jobId);
 
-        assertEquals(0, claimService.heartbeat("late-heartbeater"),
+        assertEquals(0, claimService.heartbeat(
+                        "late-heartbeater", java.util.List.of(claim)),
                 "an expired lease must extend zero rows");
 
         assertTrue(claimService.requeueExpiredLeases() >= 1,
@@ -271,10 +272,10 @@ class ExpiredLeaseReaperIntegrationTest extends PostgreSQLIntegrationTest {
         Instant initialDeadline =
                 claimService.loadJob(jobId).getLeaseExpiresAt();
 
-        assertEquals(0, claimService.heartbeat("someone-else"),
+        assertEquals(0, claimService.heartbeat("someone-else", claims),
                 "another worker's heartbeat must not touch this lease");
 
-        int extended = claimService.heartbeat("live-worker");
+        int extended = claimService.heartbeat("live-worker", claims);
         assertTrue(extended >= 1);
 
         Instant newDeadline = claimService.loadJob(jobId).getLeaseExpiresAt();
@@ -285,7 +286,7 @@ class ExpiredLeaseReaperIntegrationTest extends PostgreSQLIntegrationTest {
         // left, its heartbeat has nothing to extend.
         claims.forEach(claim ->
                 claimService.recordSuccess("live-worker", claim));
-        assertEquals(0, claimService.heartbeat("live-worker"),
+        assertEquals(0, claimService.heartbeat("live-worker", claims),
                 "a worker with no RUNNING claims holds no lease to extend");
     }
 }

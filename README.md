@@ -93,7 +93,7 @@ instance's reaper can recover any other instance's abandoned jobs.
    respond to interruption; a handler that ignores it may continue running,
    while the attempt-number fence prevents its late result changing job state.
 4. **Heartbeat** — while jobs run, the worker extends the lease of every
-   `RUNNING` row it owns whose lease is still live, in one UPDATE, on a
+   attempt it is still running, if that lease is still live, on a
    schedule that startup validation forces to be shorter than the lease. An
    already-expired lease is never extended — it belongs to the reaper.
 5. **Reap** — a sweeper on every instance locks `RUNNING` rows whose lease
@@ -146,6 +146,7 @@ Execution is **at-least-once**. The design makes every crash window explicit:
 | Worker crashes **before the claim commits** | Nothing happened: the job is still `PENDING`, the locks die with the connection. |
 | Worker crashes **after claiming, before/during execution** | The job stays `RUNNING` until its lease deadline passes; the reaper then closes the attempt as `ABANDONED` and requeues (or fails and dead-letters) it. The handler may or may not have run — this is the at-least-once window. |
 | Worker crashes **after execution, before recording the outcome** | Same as above: the verdict is lost, the lease expires, the job is re-executed. Handlers must be idempotent or tolerate duplicate execution. |
+| Worker stays alive but **cannot save an outcome** | The heartbeat renews only attempts still running, so this lease runs out and the reaper recovers the job as above. The handler may run again. |
 | Worker is **paused/partitioned past its lease** (a "zombie") | The reaper reclaims the job; a late heartbeat cannot resurrect the expired lease. When the zombie wakes and reports its stale verdict, the fence rejects it: a completion is applied only when it matches both the claim's worker **and** its attempt number, so a stale attempt can never write the current one's state — even when the same worker process holds the replacement claim. Note the zombie's **handler may still be executing** while the replacement attempt runs: the database state has one owner, handler execution can overlap. |
 | **Server clocks disagree** | Leases, due checks and retry times all use PostgreSQL's clock, so a server with a wrong clock cannot take a healthy worker's job. Job creation, redrive and cron times still use the server's clock, so a wrong clock there can start a job early or late. |
 | Handler **throws** | The attempt is recorded `FAILED`; the job retries with exponential backoff until `max_attempts`, then goes terminal `FAILED` in the dead-letter queue with the error preserved. |

@@ -94,25 +94,31 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
     );
 
     /**
-     * Heartbeat: one statement extends the lease of every RUNNING job the
-     * worker holds <em>whose lease is still live</em>. The
+     * Heartbeat: extends the lease of one attempt the worker is still
+     * running, <em>if that lease is still live</em>. The
      * {@code lease_expires_at > now} predicate is load-bearing: a lease that
      * has already expired belongs to the reaper, and a late heartbeat must
      * not resurrect it — otherwise a worker that paused past its deadline
-     * could yank a job back from crash recovery. Filtering on
-     * {@code worker_id} additionally makes reclaimed jobs (claim columns
-     * cleared) unreachable.
+     * could yank a job back from crash recovery. Matching the worker id and
+     * attempt number, the same fence results pass, keeps an old attempt from
+     * renewing the lease of a newer one.
+     *
+     * @return 1 if the lease was extended, 0 if the attempt no longer holds it
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @Modifying
     @Query("""
             UPDATE Job j
             SET j.leaseExpiresAt = :newDeadline, j.updatedAt = :now
-            WHERE j.workerId = :workerId
+            WHERE j.id = :jobId
+              AND j.attempts = :attemptNumber
+              AND j.workerId = :workerId
               AND j.status = com.ahmetkeles.jobscheduler.domain.JobStatus.RUNNING
               AND j.leaseExpiresAt > :now
             """)
-    int extendLeases(
+    int extendLease(
+            @Param("jobId") UUID jobId,
+            @Param("attemptNumber") int attemptNumber,
             @Param("workerId") String workerId,
             @Param("newDeadline") Instant newDeadline,
             @Param("now") Instant now
