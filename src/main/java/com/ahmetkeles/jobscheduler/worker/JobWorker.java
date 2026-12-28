@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
@@ -40,7 +42,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>The heartbeat runs on the scheduler thread pool independently of the
  * handlers, so a slow handler cannot starve the lease renewal that keeps its
- * own job claimed.
+ * own job claimed. It renews only attempts still in {@link #runningAttempts}:
+ * once an attempt ends, saved or not, its lease is left to run out.
  */
 @Component
 @ConditionalOnProperty(
@@ -59,6 +62,11 @@ public class JobWorker {
     private final WorkerProperties properties;
     private final ExecutorService executionPool;
     private final Semaphore freeSlots;
+
+    /** Claimed attempts whose execution has not ended; the heartbeat's scope. */
+    private final Set<ClaimedJob> runningAttempts =
+            ConcurrentHashMap.newKeySet();
+
     private final ScheduledExecutorService timeoutScheduler;
 
     /** Runs the follow-up polls requested by handlers that free a slot. */
@@ -164,7 +172,14 @@ public class JobWorker {
         freeSlots.release(slots - claimed.size());
 
         for (ClaimedJob claim : claimed) {
-            executionPool.submit(() -> execute(claim));
+            runningAttempts.add(claim);
+            executionPool.submit(() -> {
+                try {
+                    execute(claim);
+                } finally {
+                    runningAttempts.remove(claim);
+                }
+            });
         }
 
         return backlogLikely;
@@ -194,7 +209,8 @@ public class JobWorker {
 
     @Scheduled(fixedDelayString = "${app.worker.heartbeat-interval-ms:10000}")
     public void heartbeat() {
-        int extended = claimService.heartbeat(identity.id());
+        int extended = claimService.heartbeat(
+                identity.id(), List.copyOf(runningAttempts));
 
         if (extended > 0) {
             log.debug("Extended {} lease(s) for worker {}", extended, identity.id());

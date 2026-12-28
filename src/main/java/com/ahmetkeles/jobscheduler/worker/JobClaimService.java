@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -214,21 +215,26 @@ public class JobClaimService {
     }
 
     /**
-     * Extends the lease of every RUNNING job this worker holds, in one
-     * statement. Jobs the reaper already reclaimed no longer carry this
-     * worker's id, so a heartbeat can never resurrect a lost lease.
+     * Extends the leases of the attempts this worker is still running. An
+     * attempt that ended without its result being saved is not among them,
+     * so its lease runs out and the reaper recovers the job. A lease that
+     * was already lost is never resurrected.
      *
      * @return how many leases were extended
      */
     @Transactional
-    public int heartbeat(String workerId) {
+    public int heartbeat(String workerId, Collection<ClaimedJob> running) {
         Instant now = jobRepository.databaseTime();
+        Instant newDeadline = now.plus(properties.getLeaseDuration());
+        int extended = 0;
 
-        return jobRepository.extendLeases(
-                workerId,
-                now.plus(properties.getLeaseDuration()),
-                now
-        );
+        for (ClaimedJob claim : running) {
+            extended += jobRepository.extendLease(
+                    claim.jobId(), claim.attemptNumber(), workerId,
+                    newDeadline, now);
+        }
+
+        return extended;
     }
 
     private void closeAttempt(
