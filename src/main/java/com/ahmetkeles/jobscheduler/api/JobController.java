@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/jobs")
@@ -80,6 +81,11 @@ public class JobController {
         return jobService.listDeadLetterJobs(limit).stream()
                 .map(JobResponse::summary)
                 .toList();
+    }
+
+    @GetMapping("/stats")
+    public Map<JobStatus, Long> getCountByStatus() {
+        return jobService.getCountByStatus();
     }
 
     @PostMapping("/{id}/redrive")

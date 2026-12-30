@@ -216,6 +216,9 @@ curl localhost:8080/api/jobs/{id}
 # List, newest first; optional status filter and limit
 curl 'localhost:8080/api/jobs?status=FAILED&limit=20'
 
+# List count by status, empty status shows up
+curl localhost:8080/api/jobs/stats
+
 # Inspect exhausted jobs waiting in the dead-letter queue
 curl 'localhost:8080/api/jobs/dead-letter?limit=50'
 

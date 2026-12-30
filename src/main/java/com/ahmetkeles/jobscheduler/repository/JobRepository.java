@@ -124,6 +124,21 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
             @Param("now") Instant now
     );
 
+    @Query(
+            value = """
+                    SELECT status, COUNT(*) AS count
+                    FROM jobs
+                    GROUP BY status
+                    """,
+            nativeQuery = true
+    )
+    List<StatusCount> findCountByStatus();
+
+    interface StatusCount {
+        JobStatus getStatus();
+        Long getCount();
+    }
+
     List<Job> findByStatusOrderByCreatedAtDesc(JobStatus status, Pageable pageable);
 
     List<Job> findByDeadLetteredAtIsNotNullOrderByDeadLetteredAtDesc(
