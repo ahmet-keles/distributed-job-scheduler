@@ -137,7 +137,7 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
 
     interface StatusCount{
         JobStatus getStatus();
-        Integer getCount();
+        Long getCount();
     }
 
 

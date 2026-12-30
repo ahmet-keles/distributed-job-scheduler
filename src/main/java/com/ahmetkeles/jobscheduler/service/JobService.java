@@ -132,10 +132,10 @@ public class JobService {
     }
 
     @Transactional(readOnly = true)
-    public Map<JobStatus, Integer> getNumberOfJobs(){
-        Map<JobStatus, Integer> counts = new HashMap<>();
+    public Map<JobStatus, Long> getNumberOfJobs(){
+        Map<JobStatus, Long> counts = new HashMap<>();
         for (JobStatus s : JobStatus.values()) {
-            counts.put(s, 0);
+            counts.put(s, 0L);
         }
 
         for (StatusCount row : jobRepository.findCountByStatus()) {

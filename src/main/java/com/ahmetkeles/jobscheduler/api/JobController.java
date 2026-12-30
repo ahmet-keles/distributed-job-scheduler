@@ -84,7 +84,7 @@ public class JobController {
     }
 
     @GetMapping("/stats")
-    public Map<JobStatus, Integer> getNumberOfJobs() {
+    public Map<JobStatus, Long> getNumberOfJobs() {
 
         return jobService.getNumberOfJobs();
     }
