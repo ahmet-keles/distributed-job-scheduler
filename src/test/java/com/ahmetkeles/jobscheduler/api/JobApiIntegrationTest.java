@@ -305,6 +305,19 @@ class JobApiIntegrationTest extends PostgreSQLIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void mapCountByStatus() throws Exception {
+        jobService.createJob("noop", "{}", 3600L, null, null);
+
+        Job cancelled = jobService.createJob("noop", "{}", 3600L, null, null);
+        jobService.cancelJob(cancelled.getId());
+
+        mockMvc.perform(get("/api/jobs/stats"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.PENDING", greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.CANCELLED", greaterThanOrEqualTo(1)));
+    }
+
     /** Redrive sets "now" on this machine's clock, which may run ahead. */
     private ClaimedJob claimOnceDue(UUID jobId) throws InterruptedException {
         for (int attempt = 0; attempt < 100; attempt++) {
