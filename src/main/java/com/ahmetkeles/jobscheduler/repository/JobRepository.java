@@ -124,7 +124,6 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
             @Param("now") Instant now
     );
 
-    @Transactional(propagation = Propagation.MANDATORY)
     @Query(
             value = """
                     SELECT status, COUNT(*) AS count
@@ -135,12 +134,10 @@ public interface JobRepository extends JpaRepository<Job, UUID> {
     )
     List<StatusCount> findCountByStatus();
 
-    interface StatusCount{
+    interface StatusCount {
         JobStatus getStatus();
         Long getCount();
     }
-
-
 
     List<Job> findByStatusOrderByCreatedAtDesc(JobStatus status, Pageable pageable);
 
