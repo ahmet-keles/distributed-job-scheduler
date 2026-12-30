@@ -88,7 +88,6 @@ public class JobController {
 
         return jobService.getNumberOfJobs();
     }
-    
 
     @PostMapping("/{id}/redrive")
     public JobResponse redriveJob(@PathVariable UUID id) {
