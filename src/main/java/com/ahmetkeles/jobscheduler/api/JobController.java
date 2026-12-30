@@ -84,9 +84,8 @@ public class JobController {
     }
 
     @GetMapping("/stats")
-    public Map<JobStatus, Long> getNumberOfJobs() {
-
-        return jobService.getNumberOfJobs();
+    public Map<JobStatus, Long> getCountByStatus() {
+        return jobService.getCountByStatus();
     }
 
     @PostMapping("/{id}/redrive")
